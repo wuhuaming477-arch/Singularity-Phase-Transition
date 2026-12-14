@@ -420,6 +420,54 @@ window.SingularityWorkbench = (() => {
     URL.revokeObjectURL(url);
   }
 
+  // ===== 动画全屏查看（浮层一律内联样式，不依赖 Tailwind 编译产物） =====
+  let fsOverlay = null;
+
+  function ensureFullscreenOverlay() {
+    if (fsOverlay && document.body.contains(fsOverlay)) return fsOverlay;
+    const overlay = document.createElement('div');
+    overlay.style.cssText =
+      'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;background:#07090E;display:none;flex-direction:column;';
+    overlay.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:#0B0F17;border-bottom:1px solid rgba(245,158,11,0.30);">
+        <span style="font:600 13px ui-monospace,monospace;color:#7DD3FC;">✦ 动态演变链路动画 · 全屏查看</span>
+        <button data-fs-close style="cursor:pointer;padding:6px 14px;border-radius:8px;font:600 12px system-ui;color:#FEF3C7;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.5);">✕ 退出全屏 (Esc)</button>
+      </div>
+      <iframe sandbox="allow-scripts" allow="fullscreen" style="flex:1 1 auto;width:100%;height:auto;border:0;background:#07090E;"></iframe>
+    `;
+    document.body.appendChild(overlay);
+    overlay.querySelector('[data-fs-close]').addEventListener('click', closeAnimationFullscreen);
+    fsOverlay = overlay;
+    return overlay;
+  }
+
+  function onFsEscKey(e) {
+    if (e.key === 'Escape') closeAnimationFullscreen();
+  }
+
+  function openAnimationFullscreen(htmlCode) {
+    if (!htmlCode) return;
+    const overlay = ensureFullscreenOverlay();
+    const frame = overlay.querySelector('iframe');
+    frame.srcdoc = htmlCode;
+    overlay.style.display = 'flex';
+    document.addEventListener('keydown', onFsEscKey, true);
+    if (overlay.requestFullscreen) {
+      overlay.requestFullscreen().catch(() => {});
+    }
+  }
+
+  function closeAnimationFullscreen() {
+    if (!fsOverlay) return;
+    fsOverlay.style.display = 'none';
+    const frame = fsOverlay.querySelector('iframe');
+    if (frame) frame.srcdoc = '';
+    document.removeEventListener('keydown', onFsEscKey, true);
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
   async function sendAiQuestion(userQuestion, options = {}) {
     const q = (userQuestion || '').trim();
     if (!q || isStreaming) return;
@@ -460,7 +508,11 @@ window.SingularityWorkbench = (() => {
 4. 当用户请求“白话解释”时，先用一句通俗大白话点破本质，再举一个贴近日常生活的具体例子，最后点明深层影响。
 5. 当用户请求“生成具体推演文本”时，以有质感、有画面感、严谨而富有文学与哲思张力的书稿章节体裁展开推演，兼顾正负反馈回路与具体人类处境。`;
 
-    const fullPrompt = `${autoContext ? `--- 自动组装上下文 ---\n${autoContext}\n--- 上下文结束 ---\n\n` : ''}用户请求：${q}`;
+    const fullPrompt = `${autoContext ? `--- 自动组装上下文 ---
+${autoContext}
+--- 上下文结束 ---
+
+` : ''}用户请求：${q}`;
 
     try {
       const response = await fetch('/api/ai/stream', {
@@ -590,9 +642,12 @@ window.SingularityWorkbench = (() => {
                     ? `<div class="space-y-2.5">
                         <div class="flex items-center justify-between text-[11px] font-mono text-sky-300">
                           <span>✦ 动态演变链路实时渲染视窗</span>
-                          <button data-dl-anim="${idx}" class="text-amber-300 hover:text-amber-200">下载动画 .html</button>
+                          <span class="flex items-center gap-3">
+                            <button data-fs-anim="${idx}" class="text-emerald-300 hover:text-emerald-200">⛶ 全屏查看</button>
+                            <button data-dl-anim="${idx}" class="text-amber-300 hover:text-amber-200">下载动画 .html</button>
+                          </span>
                         </div>
-                        <iframe sandbox="allow-scripts" data-anim-frame="${idx}" class="w-full h-[360px] rounded-xl border border-amber-500/30 bg-[#07090E]"></iframe>
+                        <iframe sandbox="allow-scripts" data-anim-frame="${idx}" style="display:block;width:100%;height:420px;background:#07090E;border:1px solid rgba(245,158,11,0.3);border-radius:0.75rem"></iframe>
                         <details class="text-[11px] text-stone-400">
                           <summary class="cursor-pointer hover:text-stone-200">查看生成的动画源代码</summary>
                           <pre class="mt-2 p-2.5 rounded-lg bg-stone-900 border border-stone-800 text-[10px] font-mono overflow-x-auto max-h-40">${htmlAnim.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
@@ -644,6 +699,18 @@ window.SingularityWorkbench = (() => {
         const htmlCode = extractHtmlBlock(aiMessages[idx]?.text || '');
         if (htmlCode) {
           downloadMarkdown(`${aiMessages[idx]?.focusId || 'animation'}_演变链路动画.html`, htmlCode);
+        }
+      });
+    });
+
+    listEl.querySelectorAll('[data-fs-anim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-fs-anim'));
+        const htmlCode = extractHtmlBlock(aiMessages[idx]?.text || '');
+        if (htmlCode) {
+          openAnimationFullscreen(htmlCode);
+        } else {
+          showToast('尚未检测到可全屏播放的动画代码块');
         }
       });
     });

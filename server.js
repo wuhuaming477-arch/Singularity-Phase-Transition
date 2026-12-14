@@ -35,6 +35,52 @@ loadEnvFile(path.join(__dirname, '.env'));
 const PORT = Number(process.env.PORT || 3000);
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
+// ===== 單實例保護（PID 鎖檔案） =====
+const LOCK_FILE = path.join(__dirname, 'server.pid');
+
+function isProcessAlive(pid) {
+  if (!pid) return false;
+  try {
+    // signal 0 不會真的傳送訊號，僅用於探測進程是否存在
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function acquireSingleInstanceLock() {
+  try {
+    if (fs.existsSync(LOCK_FILE)) {
+      const existingPid = Number(fs.readFileSync(LOCK_FILE, 'utf-8').trim());
+      if (existingPid && existingPid !== process.pid && isProcessAlive(existingPid)) {
+        console.error(
+          `\n[單實例保護] 偵測到另一個實例正在運行 (PID ${existingPid})，本次啟動已中止。\n`
+        );
+        return false;
+      }
+      // 殘留的過期鎖檔案，清理後繼續
+      fs.unlinkSync(LOCK_FILE);
+    }
+    fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('[單實例保護] 鎖檔案處理失敗：', err.message);
+    return true; // 發生異常時不阻塞啟動，交由端口綁定兜底
+  }
+}
+
+function releaseSingleInstanceLock() {
+  try {
+    if (fs.existsSync(LOCK_FILE)) {
+      const ownerPid = Number(fs.readFileSync(LOCK_FILE, 'utf-8').trim());
+      if (ownerPid === process.pid) fs.unlinkSync(LOCK_FILE);
+    }
+  } catch {
+    /* 忽略清理異常 */
+  }
+}
+
 function getApiKey() {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
   if (!key || key === 'your_google_api_key_here') return '';
@@ -225,9 +271,31 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(resolved).pipe(res);
 });
 
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `\n[單實例保護] 端口 ${PORT} 已被占用，另一個實例可能正在運行。本次啟動已中止。\n`
+    );
+    releaseSingleInstanceLock();
+    process.exit(0);
+  }
+  console.error('[伺服器錯誤]', err);
+  releaseSingleInstanceLock();
+  process.exit(1);
+});
+
+for (const sig of ['SIGINT', 'SIGTERM', 'exit']) {
+  process.on(sig, releaseSingleInstanceLock);
+}
+
+if (!acquireSingleInstanceLock()) {
+  process.exit(0);
+}
+
 server.listen(PORT, () => {
   const hasKey = Boolean(getApiKey());
   console.log(`\n[奇点相变战略沙盘] 服务器已启动: http://localhost:${PORT}`);
   console.log(`[模型] ${DEFAULT_MODEL}`);
+  console.log(`[PID] ${process.pid}  (锁文件: ${path.basename(LOCK_FILE)})`);
   console.log(`[API Key 状态] ${hasKey ? '已从 .env 加载' : '尚未配置（请编辑 .env 中的 GEMINI_API_KEY）'}\n`);
 });
