@@ -34,6 +34,7 @@ window.SingularityWorkbench = (() => {
   let aiMessages = [];
   let previousInteractionId = null;
   let isStreaming = false;
+  let lastSystemInstruction = '';   // 供「點此繼續」續寫時復用
   let healthStatus = { checked: false, hasApiKey: false, model: 'gemini-4-hydrogen' };
 
   function loadSavedDeductions() {
@@ -514,15 +515,25 @@ ${autoContext}
 
 ` : ''}用户请求：${q}`;
 
+    lastSystemInstruction = systemInstruction;
+    assistantMsg.systemInstruction = systemInstruction;
+    await streamAssistantResponse(assistantMsg, {
+      prompt: fullPrompt,
+      systemInstruction,
+      previousInteractionId,
+    });
+  }
+
+  // 統一處理與 Gemini 的 SSE 串流：meta / delta / done / truncated / error 全部寫回 targetMsg
+  async function streamAssistantResponse(targetMsg, requestBody) {
+    isStreaming = true;
+    targetMsg.truncated = false;
+    renderAiMessages();
     try {
       const response = await fetch('/api/ai/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: fullPrompt,
-          systemInstruction,
-          previousInteractionId,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
@@ -531,10 +542,8 @@ ${autoContext}
           const errJson = await response.json();
           errMsg = errJson.message || errMsg;
         } catch {}
-        assistantMsg.role = 'error';
-        assistantMsg.text = errMsg;
-        isStreaming = false;
-        renderAiMessages();
+        targetMsg.role = 'error';
+        targetMsg.text = errMsg;
         return;
       }
 
@@ -564,24 +573,57 @@ ${autoContext}
             if (eventName === 'meta' && payload.interactionId) {
               previousInteractionId = payload.interactionId;
             } else if (eventName === 'delta' && payload.text) {
-              assistantMsg.text += payload.text;
+              targetMsg.text += payload.text;
               renderAiMessages();
-            } else if (eventName === 'done' && payload.interactionId) {
-              previousInteractionId = payload.interactionId;
+            } else if (eventName === 'done') {
+              if (payload.interactionId) previousInteractionId = payload.interactionId;
+              targetMsg.truncated = false;
+              targetMsg.continuationToken = null;
+            } else if (eventName === 'truncated') {
+              targetMsg.truncated = true;
+              targetMsg.continuationToken = payload.continuationToken || null;
+              targetMsg.truncateReason = payload.reason || 'interrupted';
+              targetMsg.truncateMessage = payload.message || '';
+              if (payload.interactionId) previousInteractionId = payload.interactionId;
+              renderAiMessages();
             } else if (eventName === 'error') {
-              assistantMsg.role = 'error';
-              assistantMsg.text = payload.message || 'AI 响应中断';
+              targetMsg.role = 'error';
+              targetMsg.text = payload.message || 'AI 响应中断';
               renderAiMessages();
             }
           } catch {}
         }
       }
     } catch (err) {
-      assistantMsg.role = 'error';
-      assistantMsg.text = `无法连接至本地 AI 服务器（请确认已执行 node server.js 并于 .env 配置 GEMINI_API_KEY）：${err.message}`;
+      targetMsg.role = 'error';
+      targetMsg.text = `无法连接至本地 AI 服务器（请确认已执行 node server.js 并于 .env 配置 GEMINI_API_KEY）：${err.message}`;
     } finally {
       isStreaming = false;
       renderAiMessages();
+    }
+  }
+
+  // 「點此繼續生成」：有 continuation_token 則從中斷處無縫接寫；否則以對話方式請模型接著寫
+  async function resumeTruncatedGeneration(msgIndex) {
+    if (isStreaming) return;
+    const msg = aiMessages[msgIndex];
+    if (!msg) return;
+    if (msg.continuationToken) {
+      await streamAssistantResponse(msg, {
+        prompt: '',
+        systemInstruction: msg.systemInstruction || lastSystemInstruction,
+        previousInteractionId,
+        continuationToken: msg.continuationToken,
+      });
+    } else if (previousInteractionId) {
+      await streamAssistantResponse(msg, {
+        prompt:
+          '请从上一次中断的地方无缝继续撰写刚才的书稿，不要重复已经输出的文字，直接紧接下文继续。',
+        systemInstruction: msg.systemInstruction || lastSystemInstruction,
+        previousInteractionId,
+      });
+    } else {
+      showToast('找不到可续写的上下文，请重新生成。');
     }
   }
 
@@ -659,16 +701,28 @@ ${autoContext}
                 }
                 ${
                   m.text && !isStreaming
-                    ? `<div class="mt-3 pt-2.5 border-t border-stone-800/80 flex items-center justify-between gap-2">
-                        <span class="text-[10px] font-mono text-stone-500">${m.levelPath || ''}</span>
-                        <button data-save-msg="${idx}" class="px-2.5 py-1 rounded-lg text-[11px] font-sans font-semibold transition flex items-center gap-1 ${
-                          m.saved
-                            ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
-                            : 'bg-amber-500/20 border border-amber-400/50 text-amber-200 hover:bg-amber-500/30'
-                        }">
-                          <i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i>
-                          ${m.saved ? '已保存至书稿汇编' : '保存此推演文本'}
-                        </button>
+                    ? `<div class="mt-3 pt-2.5 border-t border-stone-800/80 space-y-2">
+                        ${
+                          m.truncated
+                            ? `<div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/40">
+                                <span class="text-[11px] text-amber-200 leading-snug">${m.truncateReason === 'interrupted' ? '⚠ 生成被中断（服务繁忙或网络波动）' : '⚠ 已达单次生成长度上限，内容被截断'}，点此继续。</span>
+                                <button data-continue-msg="${idx}" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30 flex items-center gap-1">
+                                  <i data-lucide="play" class="w-3.5 h-3.5"></i>点此继续生成
+                                </button>
+                              </div>`
+                            : ''
+                        }
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[10px] font-mono text-stone-500">${m.levelPath || ''}</span>
+                          <button data-save-msg="${idx}" class="px-2.5 py-1 rounded-lg text-[11px] font-sans font-semibold transition flex items-center gap-1 ${
+                            m.saved
+                              ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
+                              : 'bg-amber-500/20 border border-amber-400/50 text-amber-200 hover:bg-amber-500/30'
+                          }">
+                            <i data-lucide="bookmark-check" class="w-3.5 h-3.5"></i>
+                            ${m.saved ? '已保存至书稿汇编' : '保存此推演文本'}
+                          </button>
+                        </div>
                       </div>`
                     : ''
                 }
@@ -682,6 +736,12 @@ ${autoContext}
     listEl.querySelectorAll('[data-save-msg]').forEach((btn) => {
       btn.addEventListener('click', () => {
         saveDeductionItem(Number(btn.getAttribute('data-save-msg')));
+      });
+    });
+
+    listEl.querySelectorAll('[data-continue-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        resumeTruncatedGeneration(Number(btn.getAttribute('data-continue-msg')));
       });
     });
 

@@ -34,6 +34,8 @@ loadEnvFile(path.join(__dirname, '.env'));
 
 const PORT = Number(process.env.PORT || 3000);
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+// 單次請求的最大輸出 token 數（原先未設定，走模型預設值，長文容易被 max_output_tokens 截斷）
+const MAX_OUTPUT_TOKENS = Number(process.env.GEMINI_MAX_OUTPUT_TOKENS || 8192);
 
 // ===== 單實例保護（PID 鎖檔案） =====
 const LOCK_FILE = path.join(__dirname, 'server.pid');
@@ -143,10 +145,13 @@ async function handleAiStream(req, res) {
     prompt,
     systemInstruction,
     previousInteractionId,
+    continuationToken,
     model = DEFAULT_MODEL,
   } = body;
 
-  if (!prompt || typeof prompt !== 'string') {
+  // 續寫（帶 continuationToken）時允許沒有新的 prompt
+  const hasPrompt = typeof prompt === 'string' && prompt.trim().length > 0;
+  if (!hasPrompt && !continuationToken) {
     return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少 prompt 内容。' });
   }
 
@@ -164,20 +169,35 @@ async function handleAiStream(req, res) {
     const ai = new GoogleGenAI({ apiKey });
     const params = {
       model: model || DEFAULT_MODEL,
-      input: prompt,
       stream: true,
+      // 調高單次輸出上限，減少長文被截斷的機率
+      generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS },
     };
 
+    if (hasPrompt) {
+      params.input = prompt;
+    }
     if (systemInstruction) {
       params.system_instruction = systemInstruction;
     }
     if (previousInteractionId) {
       params.previous_interaction_id = previousInteractionId;
     }
+    // 手動續寫：回傳上一次截斷時的 continuation_token
+    if (continuationToken) {
+      params.continuation_token = continuationToken;
+    }
 
     const stream = await ai.interactions.create(params);
 
+    // automatic_continuation 預設開啟，SDK 會自動跨越 requires_continuation 的多個 hop，
+    // 因此必須以「最後一個」interaction.completed 的 status 為準，而非把第一個當成結束。
     let interactionId = null;
+    let lastStatus = null;
+    let lastUsage = null;
+    let lastContinuationToken = null;
+    let sawError = false;
+    let errorMessage = '';
     for await (const event of stream) {
       if (event.event_type === 'interaction.created') {
         interactionId = event.interaction?.id || null;
@@ -190,11 +210,28 @@ async function handleAiStream(req, res) {
         }
       } else if (event.event_type === 'interaction.completed') {
         interactionId = event.interaction?.id || interactionId;
-        writeSse('done', {
-          interactionId,
-          usage: event.interaction?.usage || null,
-        });
+        lastStatus = event.interaction?.status || lastStatus;
+        lastUsage = event.interaction?.usage || lastUsage;
+        lastContinuationToken = event.interaction?.continuation_token || lastContinuationToken;
+      } else if (event.event_type === 'error') {
+        // 串流中途的 service_unavailable / 限流等錯誤必須上報，否則前端會誤當成正常完成
+        sawError = true;
+        errorMessage = event.error?.message || 'Gemini 服务暂时不可用或响应中断';
       }
+    }
+
+    // 判定結束狀態：乾淨 completed → done；其餘（長度截斷 / 中途打斷）→ truncated，讓前端顯示「點此繼續」
+    const clean = lastStatus === 'completed' && !sawError;
+    if (clean) {
+      writeSse('done', { interactionId, usage: lastUsage });
+    } else {
+      writeSse('truncated', {
+        interactionId,
+        continuationToken: lastContinuationToken || null,
+        reason: sawError ? 'interrupted' : (lastStatus || 'interrupted'),
+        message: sawError ? errorMessage : '',
+        usage: lastUsage,
+      });
     }
     res.end();
   } catch (err) {
