@@ -1,0 +1,6 @@
+node_modules/
+.env
+saved_deductions/
+*.log
+.DS_Store
+Thumbs.db

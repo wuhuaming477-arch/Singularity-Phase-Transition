@@ -1,0 +1,233 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GoogleGenAI } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// 載入 .env 檔案（Node 24 內建或手動解析）
+function loadEnvFile(envPath) {
+  if (!fs.existsSync(envPath)) return;
+  const content = fs.readFileSync(envPath, 'utf-8');
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eqIndex = line.indexOf('=');
+    if (eqIndex === -1) continue;
+    const key = line.slice(0, eqIndex).trim();
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (key && process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
+
+const PORT = Number(process.env.PORT || 3000);
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+
+function getApiKey() {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  if (!key || key === 'your_google_api_key_here') return '';
+  return key.trim();
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+function sendJson(res, status, data) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 2 * 1024 * 1024) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleAiStream(req, res) {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    return sendJson(res, 400, {
+      error: 'MISSING_API_KEY',
+      message: '尚未在 .env 文件中配置有效的 GEMINI_API_KEY 或 GOOGLE_API_KEY。请编辑项目根目录的 .env 后重试。',
+    });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: 'BAD_REQUEST', message: err.message });
+  }
+
+  const {
+    prompt,
+    systemInstruction,
+    previousInteractionId,
+    model = DEFAULT_MODEL,
+  } = body;
+
+  if (!prompt || typeof prompt !== 'string') {
+    return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少 prompt 内容。' });
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+
+  const writeSse = (event, data) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const params = {
+      model: model || DEFAULT_MODEL,
+      input: prompt,
+      stream: true,
+    };
+
+    if (systemInstruction) {
+      params.system_instruction = systemInstruction;
+    }
+    if (previousInteractionId) {
+      params.previous_interaction_id = previousInteractionId;
+    }
+
+    const stream = await ai.interactions.create(params);
+
+    let interactionId = null;
+    for await (const event of stream) {
+      if (event.event_type === 'interaction.created') {
+        interactionId = event.interaction?.id || null;
+        if (interactionId) {
+          writeSse('meta', { interactionId });
+        }
+      } else if (event.event_type === 'step.delta') {
+        if (event.delta?.type === 'text' && event.delta.text) {
+          writeSse('delta', { text: event.delta.text });
+        }
+      } else if (event.event_type === 'interaction.completed') {
+        interactionId = event.interaction?.id || interactionId;
+        writeSse('done', {
+          interactionId,
+          usage: event.interaction?.usage || null,
+        });
+      }
+    }
+    res.end();
+  } catch (err) {
+    console.error('[Gemini API Error]', err);
+    writeSse('error', {
+      message: err?.message || '调用 Gemini API 时发生未知错误',
+    });
+    res.end();
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  const pathname = decodeURIComponent(url.pathname);
+
+  if (req.method === 'GET' && pathname === '/api/health') {
+    const hasApiKey = Boolean(getApiKey());
+    return sendJson(res, 200, {
+      ok: true,
+      hasApiKey,
+      model: DEFAULT_MODEL,
+      envFile: fs.existsSync(path.join(__dirname, '.env')),
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/ai/stream') {
+    return handleAiStream(req, res);
+  }
+
+  if (req.method === 'POST' && pathname === '/api/reports') {
+    try {
+      const body = await readJsonBody(req);
+      const { title, content, level, focusId } = body;
+      if (!content || typeof content !== 'string') {
+        return sendJson(res, 400, { error: 'BAD_REQUEST', message: '缺少要保存的推演文本内容。' });
+      }
+      const dir = path.join(__dirname, 'saved_deductions');
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const safeTitle = String(title || focusId || 'deduction')
+        .replace(/[\\/:*?"<>|\s]+/g, '_')
+        .slice(0, 48);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const filename = `${stamp}_${safeTitle}.md`;
+      const md = `# ${title || '奇点相变具体推演文本'}\n\n- 层级类型：${level || '通用'}\n- 焦点标识：${focusId || 'N/A'}\n- 生成时间：${new Date().toLocaleString('zh-CN')}\n\n---\n\n${content}\n`;
+      fs.writeFileSync(path.join(dir, filename), md, 'utf-8');
+      return sendJson(res, 200, { ok: true, filename, path: `saved_deductions/${filename}` });
+    } catch (err) {
+      return sendJson(res, 500, { error: 'SAVE_FAILED', message: err.message });
+    }
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendJson(res, 405, { error: 'Method Not Allowed' });
+  }
+
+  const safePath = pathname === '/' ? '/index.html' : pathname;
+  const resolved = path.normalize(path.join(__dirname, safePath));
+
+  // 防止路徑穿越與禁止讀取 .env
+  if (!resolved.startsWith(__dirname) || path.basename(resolved).startsWith('.env')) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Forbidden');
+  }
+
+  if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Not Found');
+  }
+
+  const ext = path.extname(resolved).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+  });
+  fs.createReadStream(resolved).pipe(res);
+});
+
+server.listen(PORT, () => {
+  const hasKey = Boolean(getApiKey());
+  console.log(`\n[奇点相变战略沙盘] 服务器已启动: http://localhost:${PORT}`);
+  console.log(`[模型] ${DEFAULT_MODEL}`);
+  console.log(`[API Key 状态] ${hasKey ? '已从 .env 加载' : '尚未配置（请编辑 .env 中的 GEMINI_API_KEY）'}\n`);
+});

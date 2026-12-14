@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>奇点相变：后智能体时代的人类文明瓦解与新秩序（树状推演典藏版）</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="js/lucide.min.js"></script>
+</head>
+<body class="min-h-screen antialiased paper-grain selection:bg-amber-500/30 selection:text-amber-100">
+  <div id="app-shell" class="transition-all duration-300">
+  <!-- 顶部典藏书籍目录导航栏 -->
+  <header class="sticky top-0 z-40 border-b border-amber-500/20 bg-[#07090E]/90 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300">
+          <i data-lucide="book-open" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="text-[10px] font-mono uppercase tracking-widest text-amber-400">CODEX SINGULARIS // 2026–2045+</div>
+          <h1 class="text-sm sm:text-base font-bold text-stone-100 leading-tight font-serif-title">《奇点相变：后智能体时代的人类文明瓦解与新秩序》</h1>
+        </div>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-1.5 text-xs">
+        <a href="#engines-section" class="px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-800/70 hover:text-amber-300 transition">卷一·六大引擎</a>
+        <a href="#architecture-section" class="px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-800/70 hover:text-amber-300 transition">卷二·十章62节</a>
+        <a href="#timeline-section" class="px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-800/70 hover:text-amber-300 transition">卷三·编年与骨牌</a>
+        <a href="#simulator-section" class="px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-800/70 hover:text-amber-300 transition">卷四·终局推演</a>
+        <a href="#workbench-section" class="px-3 py-1.5 rounded-lg text-stone-300 hover:bg-stone-800/70 hover:text-amber-300 transition">卷五·书稿汇编</a>
+      </nav>
+
+      <button id="floating-ai-btn" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30 transition flex items-center gap-1.5 shadow-[0_0_20px_rgba(52,211,153,0.15)]">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        <span>AI 推演与解说助手</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 书页主体 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+    <!-- 卷首扉页：树状抽象层级总纲 -->
+    <section class="book-folio rounded-2xl border border-amber-500/25 bg-gradient-to-br from-[#111520] via-[#0B0E16] to-[#121014] p-6 sm:p-8 relative overflow-hidden">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div class="max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/35 text-[11px] font-mono text-amber-300 mb-3">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+            树状抽象层级递降生成之书 · 系统动力学 × 人文社科双重视角
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-stone-100 tracking-tight leading-snug font-serif-title">
+            从底层技术奇点到个体存在意义：一部逐层展开的文明相变全书
+          </h2>
+          <p class="text-sm text-stone-300/90 mt-3 leading-relaxed font-serif-prose">
+            本书采用<strong class="text-amber-200">四级树状抽象递降结构</strong>：由 <strong class="text-stone-100">卷一·6 大技术引擎</strong> 下探至 <strong class="text-stone-100">卷二·10 章宏观维度 × 62 节微观结构</strong>，再串联 <strong class="text-stone-100">卷三·四阶段编年与 5 条骨牌链</strong> 及 <strong class="text-stone-100">卷四·终局吸引子推演</strong>。在任意抽象层级下方点击 <span class="text-amber-300 font-semibold">「生成具体推演文本」</span>，系统即自动组装上下文由 Google Gemini 生成书稿章节并支持保存至 <span class="text-amber-200 font-semibold">卷五·书稿汇编</span>。
+          </p>
+
+          <!-- 树状层级示意条 -->
+          <div class="mt-4 flex flex-wrap items-center gap-2 text-[11px] font-mono text-stone-400">
+            <span class="px-2.5 py-1 rounded-md bg-stone-950/80 border border-amber-500/30 text-amber-300">L1 奇点引擎 (6)</span>
+            <span>→</span>
+            <span class="px-2.5 py-1 rounded-md bg-stone-950/80 border border-sky-500/30 text-sky-300">L2 宏观维度章 (10)</span>
+            <span>→</span>
+            <span class="px-2.5 py-1 rounded-md bg-stone-950/80 border border-rose-500/30 text-rose-300">L3 微观结构节 (62)</span>
+            <span>→</span>
+            <span class="px-2.5 py-1 rounded-md bg-stone-950/80 border border-emerald-500/30 text-emerald-300">L4 AI 具体推演书稿 (可保存)</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 shrink-0 text-center">
+          <div class="p-3.5 rounded-xl bg-stone-950/80 border border-amber-500/20">
+            <div class="text-2xl font-mono font-bold text-amber-400">62</div>
+            <div class="text-[11px] text-stone-400 mt-0.5">微观结构章节</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-stone-950/80 border border-amber-500/20">
+            <div class="text-2xl font-mono font-bold text-sky-400">10</div>
+            <div class="text-[11px] text-stone-400 mt-0.5">宏观文明主章</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-stone-950/80 border border-amber-500/20">
+            <div class="text-2xl font-mono font-bold text-rose-400">5</div>
+            <div class="text-[11px] text-stone-400 mt-0.5">跨系统骨牌链</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-stone-950/80 border border-amber-500/20">
+            <div class="text-2xl font-mono font-bold text-emerald-400">4</div>
+            <div class="text-[11px] text-stone-400 mt-0.5">文明终局吸引子</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="engines-section"></section>
+    <section id="architecture-section"></section>
+    <section id="timeline-section"></section>
+    <section id="simulator-section"></section>
+    <section id="workbench-section"></section>
+  </main>
+
+  <footer class="border-t border-amber-500/15 py-6 mt-12 text-center text-xs text-stone-500 font-serif-prose">
+    ✦ 《奇点相变》树状推演典藏沙盘 · Powered by Google Gemini API (.env) ✦
+  </footer>
+  </div>
+
+  <!-- 微观节点详情模态框 -->
+  <div id="node-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="book-folio relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl bg-[#0C1018] border border-amber-500/30 p-6 shadow-2xl">
+      <button id="node-modal-close" class="absolute top-4 right-4 p-1.5 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-stone-800">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div id="node-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 选取文字浮动“问 AI 解释”按钮 -->
+  <button id="selection-ask-ai-btn" class="fixed z-50 hidden px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500 text-stone-950 shadow-lg hover:bg-emerald-400 transition flex items-center gap-1.5">
+    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+    问 AI 解释选取内容
+  </button>
+
+  <!-- AI 推演与解说侧边抽屉（桌面端并排分栏不遮挡原文） -->
+  <div id="ai-drawer-backdrop" class="fixed inset-0 z-50 hidden lg:hidden bg-black/65 backdrop-blur-xs"></div>
+  <aside id="ai-drawer" class="fixed top-0 right-0 z-50 h-full w-full sm:w-[480px] bg-[#0B0E15] border-l border-amber-500/25 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-4 border-b border-stone-800 flex items-center justify-between gap-2 bg-stone-950/90">
+      <div>
+        <div class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          <h3 class="text-sm font-bold text-stone-100 font-serif-title">AI 书稿推演与白话解说助手</h3>
+        </div>
+        <div id="ai-key-status" class="text-[11px] font-mono mt-1">检查 API Key 中...</div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="ai-reset-btn" title="开启新对话" class="px-2.5 py-1.5 rounded-lg text-[11px] bg-stone-900 border border-stone-700 text-stone-300 hover:text-stone-100">
+          新对话
+        </button>
+        <button id="ai-drawer-close" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-stone-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 自动组装上下文指示器 -->
+    <div class="px-4 py-2.5 bg-stone-900/80 border-b border-stone-800/80">
+      <details class="group">
+        <summary class="cursor-pointer list-none flex items-center justify-between text-[11px] font-mono text-amber-300">
+          <span id="ai-context-badge" class="truncate">已自动组装上下文：全书全局状态与模拟器参数</span>
+          <span class="text-stone-500 group-open:rotate-180 transition-transform ml-2">▼</span>
+        </summary>
+        <pre id="ai-context-preview" class="mt-2 p-2.5 rounded-lg bg-stone-950 border border-stone-800 text-[10px] font-mono text-stone-400 whitespace-pre-wrap max-h-36 overflow-y-auto"></pre>
+      </details>
+    </div>
+
+    <!-- 对话与推演书稿区 -->
+    <div id="ai-messages-list" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+
+    <!-- 快速白话解说按钮 + 输入框 -->
+    <div class="p-3.5 border-t border-stone-800 bg-stone-950/95 space-y-2.5">
+      <div class="flex flex-wrap gap-1.5">
+        <button data-ai-quick="请用最白话、没有艰深术语的方式，解释我目前正在看的这部分到底在说什么？" class="px-2.5 py-1 rounded-lg text-[11px] bg-stone-900 border border-stone-700 text-stone-300 hover:border-emerald-400/60 hover:text-emerald-200 transition">
+          白话文解释
+        </button>
+        <button data-ai-quick="请举一个贴近日常生活的具体例子或比喻，说明这个机制在现实中会怎么发生？" class="px-2.5 py-1 rounded-lg text-[11px] bg-stone-900 border border-stone-700 text-stone-300 hover:border-emerald-400/60 hover:text-emerald-200 transition">
+          举生活例子
+        </button>
+        <button data-ai-quick="用白话拆解这里的“系统动力学因果回路”，为什么会产生连锁反应？" class="px-2.5 py-1 rounded-lg text-[11px] bg-stone-900 border border-stone-700 text-stone-300 hover:border-emerald-400/60 hover:text-emerald-200 transition">
+          因果怎么传导？
+        </button>
+        <button data-ai-quick="这对我们一般人未来的工作、资产或日常生活有什么具体影响？" class="px-2.5 py-1 rounded-lg text-[11px] bg-stone-900 border border-stone-700 text-stone-300 hover:border-emerald-400/60 hover:text-emerald-200 transition">
+          对一般人的影响
+        </button>
+      </div>
+
+      <form id="ai-chat-form" class="flex gap-2">
+        <input id="ai-chat-input" type="text" placeholder="输入看不懂的地方或想追问的问题..."
+          class="flex-1 px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-xs text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-400" />
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold hover:bg-amber-400 transition flex items-center gap-1 shrink-0">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i>
+          发送
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Toast 通知 -->
+  <div id="toast-banner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-stone-900 border border-amber-400/50 text-xs font-medium text-amber-200 shadow-xl opacity-0 pointer-events-none translate-y-2 transition-all duration-200"></div>
+
+  <!-- 加载数据与逻辑模块 -->
+  <script src="data/tech-engines.js"></script>
+  <script src="data/nodes-part1.js"></script>
+  <script src="data/nodes-part2.js"></script>
+  <script src="data/timeline-and-cascades.js"></script>
+  <script src="js/simulator.js"></script>
+  <script src="js/workbench.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
